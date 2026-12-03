@@ -1,0 +1,32 @@
+name: Batcher trained action model smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/batcher-action-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  pretrained-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install official CPU packages
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchvision==0.20.1
+      - name: Run synthetic clip through official pretrained checkpoint
+        run: |
+          python - <<'PY'
+          import torch
+          from torchvision.models.video import r3d_18, R3D_18_Weights
+          torch.set_num_threads(2)
+          w = R3D_18_Weights.KINETICS400_V1
+          model = r3d_18(weights=w).eval()
+          with torch.inference_mode():
+              logits = model(w.transforms()(torch.zeros(16, 3, 128, 171, dtype=torch.uint8)).unsqueeze(0))
+          assert logits.shape == (1, 400)
+          assert torch.isfinite(logits).all()
+          print("Official trained checkpoint executed on CPU; synthetic input only, accuracy not established.")
+          PY
